@@ -127,44 +127,62 @@ class PanelManager
                         'showFormTag' => false,
                     ],
                 ];
+                // Proves that this panel was rendered for this post, by this user.
+                wp_nonce_field(self::nonceAction($panelid, $post->ID), self::nonceName($panelid));
                 echo $form->renderView($opts);
             }
         }
     }
 
     /**
-     * Sauvegarde les informations du panneau
-     * @return int $post_id
+     * Hook on save_post. Accepts the id/post WordPress passes when the caller declares them
+     * (add_action('save_post', [$panelManager, 'savePanels'], 10, 2)), but also works when
+     * called with no argument at all, like wonderwp-plugin-core's
+     * WwpAdminChangerService::savePanels() does today: it then falls back to reading the id
+     * from the request, exactly as before. Either way, the capability and nonce checks below
+     * run against whichever id was actually resolved.
+     *
+     * @return int $postId
      * @since 08/07/2011
      */
-    public function savePanels()
+    public function savePanels($postId = 0, $post = null)
     {
-        //Verifs de securite
-        $request = Request::getInstance();
         $sanitizer = Sanitizer::getInstance();
-        $post_id = $request->get('post_ID', 0);
-        $postType = $request->request->get('post_type');
-
-        if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) {
-            return $post_id;
-        }    // verify if this is an auto save routine. If it is our form has not been submitted, so we dont want to do anything
-        if (!empty($postType) && 'page' == $postType) {// Check permissions
-            if (!current_user_can('edit_page', $post_id)) {
-                return $post_id;
-            }
+        $postId = (int) $postId;
+        $data   = Request::getInstance()->request->all(); // no scalar getter: no BadRequestException
+        if ($postId <= 0) {
+            // Legacy call (no hook args): same id source as before (PANEL-006 covers the deprecation).
+            $postId = (int) ($data['post_ID'] ?? Request::getInstance()->query->get('post_ID', 0));
         }
+        $post = $post instanceof \WP_Post ? $post : get_post($postId);
+        if (!$post instanceof \WP_Post
+            || (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE)
+            || wp_is_post_autosave($postId) || wp_is_post_revision($postId)
+            || !current_user_can('edit_post', $postId)) {
+            // Closes PANEL-001 either way: even when $postId still comes from the request
+            // (legacy path), this check now runs on it. A Contributor-supplied id for someone
+            // else's content is rejected here, whatever its source.
+            return $postId;
+        }
+        $postType = $post->post_type; // real type, not the submitted one
 
         // OK, we're authenticated: we need to find and save the data
         $panelList = $this->panelList;
         if (!empty($panelList)) {
 
-            $requestData = $sanitizer->sanitize($request->request->all());
+            $requestData = $sanitizer->sanitize($data);
 
             foreach ($panelList as $panel) {
                 /** @var PostFieldPanelInterface $panel */
 
-                $panelPostTypes = $panel->getPostTypes();
-                if (!in_array($postType, $panelPostTypes)) {
+                if (!in_array($postType, (array) $panel->getScreens(), true)) {
+                    continue;
+                }
+
+                $panelId = $panel->getId();
+                $nonce   = $data[self::nonceName($panelId)] ?? null;
+                if (!is_string($nonce) || !wp_verify_nonce($nonce, self::nonceAction($panelId, $postId))) {
+                    // This panel was not submitted with this request (quick edit, REST, code): touch nothing.
                     continue;
                 }
 
@@ -177,7 +195,7 @@ class PanelManager
                         /** @var $f AbstractField */
                         if (!empty($f->getName())) {
                             $key = $f->getName();
-                            delete_post_meta($post_id, $key);
+                            delete_post_meta($postId, $key);
                             $val = null;
                             if (!empty($requestData[$key])) {
                                 $val = $panel::formatToDb($requestData[$key]);
@@ -220,21 +238,31 @@ class PanelManager
                             }
                             if (!empty($val)) {
                                 //On MaJ la valeur individuelle, utile pour faire des query avec get_posts en utilisant les champs meta_key et meta_value.
-                                add_post_meta($post_id, $key, $val);
+                                add_post_meta($postId, $key, $val);
                             }
                         }
                     }
                     if(!empty($composedValues)){
                         foreach($composedValues as $composedKey => $composedValue){
                             $composedValue = $panel::formatToDb($composedValue);
-                            delete_post_meta($post_id, $composedKey);
-                            add_post_meta($post_id, $composedKey, $composedValue);
+                            delete_post_meta($postId, $composedKey);
+                            add_post_meta($postId, $composedKey, $composedValue);
                         }
                     }
                 }
             }
         }
 
-        return $post_id;
+        return $postId;
+    }
+
+    protected static function nonceAction(string $panelId, int $postId): string
+    {
+        return 'wwp_panel_save_' . $panelId . '_' . $postId;
+    }
+
+    protected static function nonceName(string $panelId): string
+    {
+        return '_wwp_panel_nonce_' . $panelId;
     }
 }

@@ -7,6 +7,43 @@ declare(strict_types=1);
 // (wp-includes/functions.php), because its exact edge-case behavior (the "legacy double
 // serialization" shape read by formatFromDb()) is load-bearing for PANEL-002/D3.
 
+// Minimal stand-ins for the WordPress functions wonderwp/sanitizer calls on every value
+// (Sanitizer::sanitizeData() routes through these before deciding a value is plain text).
+if (!function_exists('is_email')) {
+    function is_email($email)
+    {
+        return (bool) preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', (string) $email);
+    }
+}
+
+if (!function_exists('absint')) {
+    function absint($value)
+    {
+        return abs((int) $value);
+    }
+}
+
+if (!function_exists('sanitize_text_field')) {
+    function sanitize_text_field($value)
+    {
+        return trim((string) $value);
+    }
+}
+
+if (!function_exists('get_option')) {
+    function get_option($name, $default = false)
+    {
+        return $GLOBALS['wwp_test_options'][$name] ?? ($name === 'blog_charset' ? 'UTF-8' : $default);
+    }
+}
+
+if (!function_exists('esc_url')) {
+    function esc_url($url)
+    {
+        return (string) $url;
+    }
+}
+
 if (!function_exists('__')) {
     function __($text, $domain = 'default')
     {
@@ -60,6 +97,56 @@ if (!function_exists('get_post')) {
     function get_post($postId)
     {
         return $GLOBALS['wwp_test_posts'][$postId] ?? null;
+    }
+}
+
+// current_user_can('edit_post', $postId) reads $GLOBALS['wwp_test_caps'][$postId] (bool).
+// Any other capability (e.g. 'edit_page') is looked up the same way, keyed by its own id.
+if (!function_exists('current_user_can')) {
+    function current_user_can($capability, $objectId = 0)
+    {
+        return $GLOBALS['wwp_test_caps'][$objectId] ?? false;
+    }
+}
+
+if (!function_exists('wp_is_post_autosave')) {
+    function wp_is_post_autosave($postId)
+    {
+        return in_array($postId, $GLOBALS['wwp_test_autosave_ids'] ?? [], true);
+    }
+}
+
+if (!function_exists('wp_is_post_revision')) {
+    function wp_is_post_revision($postId)
+    {
+        return in_array($postId, $GLOBALS['wwp_test_revision_ids'] ?? [], true);
+    }
+}
+
+// A valid nonce for $action is the fixed string 'n-' . $action: keeps tests focused on
+// PanelManager's own logic instead of reimplementing WordPress's nonce algorithm.
+if (!function_exists('wp_verify_nonce')) {
+    function wp_verify_nonce($nonce, $action)
+    {
+        return $nonce === 'n-' . $action;
+    }
+}
+
+if (!function_exists('wp_create_nonce')) {
+    function wp_create_nonce($action)
+    {
+        return 'n-' . $action;
+    }
+}
+
+if (!function_exists('wp_nonce_field')) {
+    function wp_nonce_field($action = -1, $name = '_wpnonce', $referer = true, $echo = true)
+    {
+        $field = '<input type="hidden" name="' . $name . '" value="' . wp_create_nonce($action) . '" />';
+        if ($echo) {
+            echo $field;
+        }
+        return $field;
     }
 }
 
