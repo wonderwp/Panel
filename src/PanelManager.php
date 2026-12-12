@@ -17,6 +17,9 @@ class PanelManager
      */
     protected $panelList = [];
 
+    /** @var bool */
+    protected $protectedMetaFilterAdded = false;
+
     /**
      * Ajout d'un panneau d'administration à la page
      *
@@ -52,7 +55,61 @@ class PanelManager
         $panelList[$id] = $panel;
         $this->panelList = $panelList;
 
+        if (!$this->protectedMetaFilterAdded && function_exists('add_filter')) {
+            add_filter('is_protected_meta', [$this, 'protectPanelMetaKeys'], 10, 3);
+            $this->protectedMetaFilterAdded = true;
+        }
+
         return $this;
+    }
+
+    /**
+     * Meta keys written by panels are owned by this package: they are hidden from the
+     * Custom Fields box and cannot be added or edited through it (add_meta(), map_meta_cap()).
+     *
+     * @param bool $protected
+     * @param string $metaKey
+     * @param string $metaType
+     *
+     * @return bool
+     */
+    public function protectPanelMetaKeys($protected, $metaKey, $metaType)
+    {
+        if ($protected || $metaType !== 'post') {
+            return $protected;
+        }
+        foreach ($this->panelList as $panel) {
+            if ($metaKey === $panel->getId()) {
+                return true;
+            }
+            foreach ((array) $panel->getFields() as $f) {
+                /** @var AbstractField $f */
+                if ($metaKey === $f->getName() || $metaKey === $this->composedIndex($f)) {
+                    return true;
+                }
+            }
+        }
+        return $protected;
+    }
+
+    /**
+     * Extracts the leading index of a composed field name, e.g. "hreflangpanel" for a field
+     * whose input name is "hreflangpanel[en_IE]". Returns null for a field that isn't composed.
+     *
+     * @param AbstractField $f
+     *
+     * @return string|null
+     */
+    protected function composedIndex(AbstractField $f): ?string
+    {
+        $displayRules = $f->getDisplayRules();
+        $dlName = $displayRules['inputAttributes']['name'] ?? null;
+        if (empty($dlName) || !str_contains($dlName, '[')) {
+            return null;
+        }
+        $dlName = explode('/', str_replace(['[', ']'], ['/', ''], $dlName));
+
+        return count($dlName) > 1 ? reset($dlName) : null;
     }
 
     /**

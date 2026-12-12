@@ -150,6 +150,13 @@ if (!function_exists('wp_nonce_field')) {
     }
 }
 
+if (!function_exists('add_filter')) {
+    function add_filter($hook, $callback, $priority = 10, $acceptedArgs = 1)
+    {
+        $GLOBALS['wwp_test_add_filter_calls'][] = ['hook' => $hook, 'callback' => $callback];
+    }
+}
+
 // Records every add_meta_box() call so D5 (context/priority/callbackArgs forwarded) can be
 // asserted on. Reset $GLOBALS['wwp_test_add_meta_box_calls'] = [] in each test's setUp().
 if (!function_exists('add_meta_box')) {
