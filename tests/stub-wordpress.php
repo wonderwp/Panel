@@ -69,6 +69,33 @@ if (!function_exists('esc_url')) {
     }
 }
 
+if (!function_exists('wp_slash')) {
+    function wp_slash($value)
+    {
+        if (is_array($value)) {
+            return array_map('wp_slash', $value);
+        }
+        return is_string($value) ? addslashes($value) : $value;
+    }
+}
+
+if (!function_exists('wp_unslash')) {
+    function wp_unslash($value)
+    {
+        if (is_array($value)) {
+            return array_map('wp_unslash', $value);
+        }
+        return is_string($value) ? stripslashes($value) : $value;
+    }
+}
+
+if (!function_exists('wp_json_encode')) {
+    function wp_json_encode($data, $options = 0, $depth = 512)
+    {
+        return json_encode($data, $options, $depth);
+    }
+}
+
 if (!function_exists('__')) {
     function __($text, $domain = 'default')
     {
@@ -103,6 +130,9 @@ if (!function_exists('get_post_meta')) {
 if (!function_exists('add_post_meta')) {
     function add_post_meta($postId, $key, $value, $unique = false)
     {
+        // Real WordPress's add_metadata() always calls wp_unslash() before storing
+        // (wp-includes/meta.php): the spy records the value as it actually lands in the DB.
+        $value = wp_unslash($value);
         $GLOBALS['wwp_test_add_post_meta_calls'][] = ['post_id' => $postId, 'key' => $key, 'value' => $value];
         $GLOBALS['wwp_test_post_meta'][$postId][$key] = $value;
         return true;

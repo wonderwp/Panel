@@ -382,7 +382,7 @@ class PanelManager
                             }
                             if (!empty($val)) {
                                 //On MaJ la valeur individuelle, utile pour faire des query avec get_posts en utilisant les champs meta_key et meta_value.
-                                add_post_meta($postId, $key, $val);
+                                add_post_meta($postId, $key, wp_slash($val));
                             }
                         }
                     }
@@ -390,7 +390,7 @@ class PanelManager
                         foreach($composedValues as $composedKey => $composedValue){
                             $composedValue = $panel::formatToDb($composedValue);
                             delete_post_meta($postId, $composedKey);
-                            add_post_meta($postId, $composedKey, $composedValue);
+                            add_post_meta($postId, $composedKey, wp_slash($composedValue));
                         }
                     }
                 }

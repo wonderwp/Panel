@@ -42,12 +42,9 @@ class PostFieldPanel extends Metabox implements PostFieldPanelInterface
     public static function formatToDb($value)
     {
         if (is_array($value) || is_object($value)) {
-            $value = json_encode($value);
+            $value = wp_json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
-        if (is_string($value)) {
-            $value = stripslashes($value);
-        }//Because request adds a /
-
+        // Values are expected unslashed (R5). The caller wraps them in wp_slash() before add_post_meta().
         return $value;
     }
 

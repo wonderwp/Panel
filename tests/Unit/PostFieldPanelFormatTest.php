@@ -217,6 +217,45 @@ final class PostFieldPanelFormatTest extends TestCase
         $this->assertFalse(PanelFormatTestPocPayload::$wakeupRan, '__wakeup() must not run even when the object is nested inside a legitimately-shaped array.');
     }
 
+    /**
+     * PANEL-005: formatToDb() used to strip backslashes unconditionally ("because request adds
+     * a /" -- true under the old WordPress contract, false under R5's unslashed request). A
+     * literal backslash typed by the user (a Windows path, a regex) must now survive.
+     */
+    public function testFormatToDbKeepsALiteralBackslash(): void
+    {
+        $this->assertSame('C:\\temp', PostFieldPanel::formatToDb('C:\\temp'));
+    }
+
+    /**
+     * Full round trip through the real WordPress contract: formatToDb() encodes, the caller
+     * wp_slash()es before add_post_meta() (which itself calls wp_unslash()), and formatFromDb()
+     * decodes on the way back out. A value with a quote and an accented character must survive
+     * unchanged -- option B (PANEL-005) explicitly does not migrate existing data, only the
+     * write path changes.
+     */
+    public function testFormatToDbAndFormatFromDbRoundTripSurvivesQuotesAndAccents(): void
+    {
+        $original = ['a' => 'x"y', 'b' => 'é'];
+
+        $stored   = \wp_unslash(\wp_slash(PostFieldPanel::formatToDb($original)));
+        $result   = PostFieldPanel::formatFromDb($stored);
+
+        $this->assertSame($original, $result);
+    }
+
+    /**
+     * Option B (PANEL-005, Jeremy 12/12): no migration. The pre-existing self-healing of
+     * \uXXXX escapes stored without their backslash (see the OT_cap/German case above) must
+     * keep working exactly as before -- this fix touches only new writes, never existing reads.
+     */
+    public function testPreExistingUnicodeSelfHealingStillWorksAfterTheFix(): void
+    {
+        $storedWithoutBackslash = '{"title":"beru00fchmter"}';
+
+        $this->assertSame(['title' => 'berühmter'], PostFieldPanel::formatFromDb($storedWithoutBackslash));
+    }
+
     private function debugExport($value): string
     {
         return var_export($value, true);
