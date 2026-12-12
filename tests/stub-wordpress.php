@@ -148,6 +148,22 @@ if (!function_exists('delete_post_meta')) {
     }
 }
 
+if (!function_exists('metadata_exists')) {
+    function metadata_exists($type, $objectId, $metaKey)
+    {
+        return isset($GLOBALS['wwp_test_post_meta'][$objectId]) && array_key_exists($metaKey, $GLOBALS['wwp_test_post_meta'][$objectId]);
+    }
+}
+
+if (!function_exists('update_post_meta')) {
+    function update_post_meta($postId, $key, $value)
+    {
+        $GLOBALS['wwp_test_update_post_meta_calls'][] = ['post_id' => $postId, 'key' => $key, 'value' => $value];
+        $GLOBALS['wwp_test_post_meta'][$postId][$key] = $value;
+        return true;
+    }
+}
+
 if (!function_exists('get_post')) {
     function get_post($postId)
     {

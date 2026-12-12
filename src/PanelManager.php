@@ -225,9 +225,12 @@ class PanelManager
                 foreach ($fields as $f) {
                     /** @var AbstractField $f */
                     $fname = $f->getName();
-                    $value = $f->getValue();
 
-                    //Check if the value is already set on the field, if not, we try to get it from the savedData from its name
+                    // Current per-field meta first (D3): on a site upgraded from the 1.x whole-panel
+                    // storage, this is the value the current code actually writes and must read back.
+                    $value = get_post_meta($post->ID, $fname, true);
+
+                    //Check if the value is set in the legacy, whole-panel $savedData, by the field's name
                     if(empty($value)) {
                         $value = !empty($savedData[$fname]) ? $savedData[$fname] : null;
                     }
@@ -238,9 +241,10 @@ class PanelManager
                         $value = !empty($savedData[$shortfname]) ? $savedData[$shortfname] : null;
                     }
 
-                    //Check if the value is set in a post meta
+                    // A default value given to the field in code is a fallback, used only when
+                    // nothing was ever saved -- never a value that overrides a saved one (D3).
                     if (empty($value)) {
-                        $value = get_post_meta($post->ID, $fname, true);
+                        $value = $f->getValue();
                     }
 
                     $value = $panel::formatFromDb($value);
