@@ -4,6 +4,9 @@ namespace WonderWp\Component\Panel;
 
 use WonderWp\Component\DependencyInjection\Container;
 use WonderWp\Component\Form\Field\AbstractField;
+use WonderWp\Component\Form\Field\CheckBoxesField;
+use WonderWp\Component\Form\Field\FieldInterface;
+use WonderWp\Component\Form\Field\SelectField;
 use WonderWp\Component\Form\Form;
 use WonderWp\Component\HttpFoundation\Request;
 use WonderWp\Component\Panel\PostFieldPanel\PostFieldPanelInterface;
@@ -110,6 +113,49 @@ class PanelManager
         $dlName = explode('/', str_replace(['[', ']'], ['/', ''], $dlName));
 
         return count($dlName) > 1 ? reset($dlName) : null;
+    }
+
+    /**
+     * Fields whose submitted value is legitimately an array.
+     *
+     * @param FieldInterface $f
+     *
+     * @return bool
+     */
+    protected function fieldAcceptsArray(FieldInterface $f): bool
+    {
+        if ($f instanceof CheckBoxesField) {
+            return true;
+        }
+        $attrs = $f->getDisplayRules()['inputAttributes'] ?? [];
+
+        return $f instanceof SelectField && !empty($attrs['multiple']);
+    }
+
+    /**
+     * Writes $value at $path inside $target, creating intermediate arrays as needed, without
+     * disturbing sibling keys $target may already have. Used to keep only the sub-keys a panel
+     * actually declares fields for under a composed index (PANEL-003), e.g. "en_IE" for a field
+     * named "hreflangpanel[en_IE]" -- never the whole sub-array a request happened to send.
+     *
+     * @param mixed $target
+     * @param string[] $path
+     * @param mixed $value
+     */
+    protected function setComposedValue(&$target, array $path, $value): void
+    {
+        if (!is_array($target)) {
+            $target = [];
+        }
+        $segment = array_shift($path);
+        if ($segment === null) {
+            return;
+        }
+        if (empty($path)) {
+            $target[$segment] = $value;
+            return;
+        }
+        $this->setComposedValue($target[$segment], $path, $value);
     }
 
     /**
@@ -254,8 +300,15 @@ class PanelManager
                             $key = $f->getName();
                             delete_post_meta($postId, $key);
                             $val = null;
-                            if (!empty($requestData[$key])) {
-                                $val = $panel::formatToDb($requestData[$key]);
+                            $raw = $requestData[$key] ?? null;
+                            if (is_array($raw) && !$this->fieldAcceptsArray($f)) {
+                                // A single-value field never stores a structure (PANEL-003): FormView
+                                // would otherwise render it back as JSON inside value="...", whose
+                                // quotes break out of the HTML attribute.
+                                $raw = null;
+                            }
+                            if (!empty($raw)) {
+                                $val = $panel::formatToDb($raw);
                             }
                             if (empty($val)) {
                                 //check with the field display rules name
@@ -274,7 +327,6 @@ class PanelManager
                                             // There is no value for this composed index yet, no need to check the value in the request data
                                             continue;
                                         }
-                                        $composedValues[$composedIndex] = $requestData[$composedIndex];
                                         //now we can check the value in the request data
                                         $current = $requestData;
                                         foreach ($dlName as $dl) {
@@ -287,8 +339,13 @@ class PanelManager
                                         }
                                         if ($current !== null) {
                                             $val = $panel::formatToDb($current);
+                                            // Only the sub-keys a field actually declares are kept under the
+                                            // composed index (PANEL-003), not the whole submitted sub-array:
+                                            // an extra key the request happened to send is dropped.
+                                            $leafPath = array_slice($dlName, 1);
+                                            $this->setComposedValue($composedValues[$composedIndex], $leafPath, $current);
                                         }
-                                    } elseif(!empty($requestData[$key])){
+                                    } elseif(!empty($requestData[$key]) && (!is_array($requestData[$key]) || $this->fieldAcceptsArray($f))){
                                         $val = $panel::formatToDb($requestData[$key]);
                                     }
                                 }
