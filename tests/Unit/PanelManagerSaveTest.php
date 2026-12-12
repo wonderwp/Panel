@@ -296,7 +296,7 @@ final class PanelManagerSaveTest extends TestCase
 
         $this->assertCount(1, $GLOBALS['wwp_test_add_post_meta_calls']);
         $this->assertSame('choices', $GLOBALS['wwp_test_add_post_meta_calls'][0]['key']);
-        $this->assertSame(['a' => 1, 'b' => 2], json_decode($GLOBALS['wwp_test_add_post_meta_calls'][0]['value'], true));
+        $this->assertSame(['a' => '1', 'b' => '2'], json_decode($GLOBALS['wwp_test_add_post_meta_calls'][0]['value'], true));
     }
 
     /**

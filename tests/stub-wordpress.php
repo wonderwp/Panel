@@ -26,7 +26,32 @@ if (!function_exists('absint')) {
 if (!function_exists('sanitize_text_field')) {
     function sanitize_text_field($value)
     {
+        // Approximates WordPress core: line breaks are collapsed to spaces, unlike
+        // sanitize_textarea_field(), which keeps them. This distinction is load-bearing for
+        // PANEL-004 (a TextAreaField must not be sanitized as plain text).
+        return trim(str_replace(["\r", "\n", "\t"], ' ', (string) $value));
+    }
+}
+
+if (!function_exists('sanitize_textarea_field')) {
+    function sanitize_textarea_field($value)
+    {
+        // Unlike sanitize_text_field(), WordPress's own version keeps line breaks.
         return trim((string) $value);
+    }
+}
+
+if (!function_exists('wp_kses_post')) {
+    function wp_kses_post($value)
+    {
+        return (string) $value;
+    }
+}
+
+if (!function_exists('wp_editor')) {
+    function wp_editor($content, $editorId)
+    {
+        echo '<div id="' . $editorId . '">' . $content . '</div>';
     }
 }
 

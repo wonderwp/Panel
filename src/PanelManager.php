@@ -5,8 +5,10 @@ namespace WonderWp\Component\Panel;
 use WonderWp\Component\DependencyInjection\Container;
 use WonderWp\Component\Form\Field\AbstractField;
 use WonderWp\Component\Form\Field\CheckBoxesField;
+use WonderWp\Component\Form\Field\EditorField;
 use WonderWp\Component\Form\Field\FieldInterface;
 use WonderWp\Component\Form\Field\SelectField;
+use WonderWp\Component\Form\Field\TextAreaField;
 use WonderWp\Component\Form\Form;
 use WonderWp\Component\HttpFoundation\Request;
 use WonderWp\Component\Panel\PostFieldPanel\PostFieldPanelInterface;
@@ -133,6 +135,34 @@ class PanelManager
     }
 
     /**
+     * One rule per field type, instead of guessing from the value's shape (PANEL-004).
+     * Text keeps the HTML encoding of Sanitizer::sanitizeText() until FORM-001 is fixed (SAN-004).
+     *
+     * @param FieldInterface $f
+     * @param mixed $value
+     *
+     * @return mixed
+     */
+    protected function sanitizeFieldValue(FieldInterface $f, mixed $value): mixed
+    {
+        if (is_array($value)) {
+            return array_map(fn ($v) => $this->sanitizeFieldValue($f, $v), $value);
+        }
+        if (!is_scalar($value)) {
+            return null;
+        }
+        $value = (string) $value;
+        if ($f instanceof EditorField) {
+            return wp_kses_post($value);
+        }
+        if ($f instanceof TextAreaField) {
+            return sanitize_textarea_field($value);
+        }
+
+        return Sanitizer::sanitizeText($value);
+    }
+
+    /**
      * Writes $value at $path inside $target, creating intermediate arrays as needed, without
      * disturbing sibling keys $target may already have. Used to keep only the sub-keys a panel
      * actually declares fields for under a composed index (PANEL-003), e.g. "en_IE" for a field
@@ -250,7 +280,6 @@ class PanelManager
      */
     public function savePanels($postId = 0, $post = null)
     {
-        $sanitizer = Sanitizer::getInstance();
         $postId = (int) $postId;
         $data   = Request::getInstance()->request->all(); // no scalar getter: no BadRequestException
         if ($postId <= 0) {
@@ -273,7 +302,7 @@ class PanelManager
         $panelList = $this->panelList;
         if (!empty($panelList)) {
 
-            $requestData = $sanitizer->sanitize($data);
+            $requestData = $data; // raw, unslashed (R5); each field is sanitized below, by type
 
             foreach ($panelList as $panel) {
                 /** @var PostFieldPanelInterface $panel */
@@ -308,7 +337,7 @@ class PanelManager
                                 $raw = null;
                             }
                             if (!empty($raw)) {
-                                $val = $panel::formatToDb($raw);
+                                $val = $panel::formatToDb($this->sanitizeFieldValue($f, $raw));
                             }
                             if (empty($val)) {
                                 //check with the field display rules name
@@ -338,6 +367,7 @@ class PanelManager
                                             }
                                         }
                                         if ($current !== null) {
+                                            $current = $this->sanitizeFieldValue($f, $current);
                                             $val = $panel::formatToDb($current);
                                             // Only the sub-keys a field actually declares are kept under the
                                             // composed index (PANEL-003), not the whole submitted sub-array:
@@ -346,7 +376,7 @@ class PanelManager
                                             $this->setComposedValue($composedValues[$composedIndex], $leafPath, $current);
                                         }
                                     } elseif(!empty($requestData[$key]) && (!is_array($requestData[$key]) || $this->fieldAcceptsArray($f))){
-                                        $val = $panel::formatToDb($requestData[$key]);
+                                        $val = $panel::formatToDb($this->sanitizeFieldValue($f, $requestData[$key]));
                                     }
                                 }
                             }
