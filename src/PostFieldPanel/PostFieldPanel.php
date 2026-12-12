@@ -5,7 +5,7 @@ namespace WonderWp\Component\Panel\PostFieldPanel;
 use WonderWp\Component\Form\Field\FieldInterface;
 use WonderWp\Component\Panel\Metabox\Metabox;
 
-class PostFieldPanel extends Metabox
+class PostFieldPanel extends Metabox implements PostFieldPanelInterface
 {
     /** @var FieldInterface[] */
     protected $fields = [];
