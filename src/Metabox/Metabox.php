@@ -80,7 +80,7 @@ class Metabox implements MetaboxInterface
     }
 
     /** @inheritDoc */
-    public function getCallback(): callable
+    public function getCallback(): ?callable
     {
         return $this->callback;
     }

@@ -44,9 +44,9 @@ interface MetaboxInterface
 
     /**
      * Get the callback function to display the meta box content
-     * @return callable
+     * @return ?callable
      */
-    public function getCallback(): callable;
+    public function getCallback(): ?callable;
 
     /**
      * Set the callback function to display the meta box content

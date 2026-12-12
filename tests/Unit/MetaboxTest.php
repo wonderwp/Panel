@@ -15,4 +15,14 @@ final class MetaboxTest extends TestCase
         $this->assertSame('my-id', $box->getId());
         $this->assertSame('My title', $box->getTitle());
     }
+
+    /**
+     * D5: getCallback() was typed to return callable, but defaults to null until setCallback()
+     * is called, which raised a TypeError on the very first access of a fresh Metabox.
+     */
+    public function testGetCallbackReturnsNullWhenNoneWasSet(): void
+    {
+        $box = new Metabox('my-id', 'My title');
+        $this->assertNull($box->getCallback());
+    }
 }

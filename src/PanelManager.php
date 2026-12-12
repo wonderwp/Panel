@@ -36,7 +36,15 @@ class PanelManager
         if (!empty($postTypes)) {
             foreach ($postTypes as $key => $postType) {
                 if (function_exists('add_meta_box')) {
-                    add_meta_box($panel->getId() . '_custombox', $panel->getTitle(), [&$this, 'displayPanel'], $postType);
+                    add_meta_box(
+                        $panel->getId() . '_custombox',
+                        $panel->getTitle(),
+                        [$this, 'displayPanel'],
+                        $postType,
+                        $panel->getContext(),
+                        $panel->getPriority(),
+                        $panel->getCallbackArgs()
+                    );
                 }
             }
         }
@@ -115,7 +123,8 @@ class PanelManager
                         'showFormTag' => 0,
                     ],
                     'formEnd' => [
-                        'showSubmit' => 0,
+                        'showSubmit'  => 0,
+                        'showFormTag' => false,
                     ],
                 ];
                 echo $form->renderView($opts);
