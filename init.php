@@ -1,5 +1,7 @@
 <?php
 
+defined('ABSPATH') || exit;
+
 use WonderWp\Component\Panel\Metabox\Metabox;
 use WonderWp\Component\Panel\PanelManager;
 use WonderWp\Component\Panel\PostFieldPanel\PostFieldPanel;
