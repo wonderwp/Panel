@@ -5,7 +5,7 @@ namespace WonderWp\Component\Panel\PostFieldPanel;
 use WonderWp\Component\Form\Field\FieldInterface;
 use WonderWp\Component\Panel\Metabox\Metabox;
 
-class PostFieldPanel extends Metabox
+class PostFieldPanel extends Metabox implements PostFieldPanelInterface
 {
     /** @var FieldInterface[] */
     protected $fields = [];
@@ -42,12 +42,9 @@ class PostFieldPanel extends Metabox
     public static function formatToDb($value)
     {
         if (is_array($value) || is_object($value)) {
-            $value = json_encode($value);
+            $value = wp_json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
-        if (is_string($value)) {
-            $value = stripslashes($value);
-        }//Because request adds a /
-
+        // Values are expected unslashed (R5). The caller wraps them in wp_slash() before add_post_meta().
         return $value;
     }
 
@@ -56,7 +53,9 @@ class PostFieldPanel extends Metabox
         if ($value == 'on') {
             $value = 1;
         } elseif (is_serialized($value)) {
-            $value = unserialize($value);
+            // Legacy 1.x storage (arrays serialized by formatToDb()). Meta values can be written by any
+            // user able to edit the post (Custom Fields box, XML-RPC): never instantiate objects.
+            $value = unserialize($value, ['allowed_classes' => false]);
         } elseif (is_string($value) && self::isJson($value)) {
             //Fix unicode escaping
             $value = preg_replace('/u([0-9a-fA-F]{4})/', '\\u\1', $value);

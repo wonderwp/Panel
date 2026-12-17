@@ -20,11 +20,13 @@
     }
   ],
   "require": {
-    "php": "^8.3"
+    "php": "^8.3",
+    "wonderwp/dependency-injection": "dev-feature/php_8",
+    "wonderwp/form": "dev-feature/increase_validation_lib_version",
+    "wonderwp/http-foundation": "dev-feature/increase_http_foundation_lib_version",
+    "wonderwp/sanitizer": "dev-feature/php_8"
   },
   "require-dev": {
-    "wonderwp/dependency-injection": "dev-feature/php_8",
-    "wonderwp/http-foundation": "dev-feature/increase_http_foundation_lib_version",
     "phpunit/phpunit": "^12.0"
   },
   "autoload": {
@@ -36,6 +38,7 @@
     ]
   },
   "minimum-stability": "dev",
+  "prefer-stable": true,
   "autoload-dev": {
     "psr-4": {
       "WonderWp\\Component\\Panel\\Tests\\": "tests/"
