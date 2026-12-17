@@ -272,6 +272,21 @@ class PanelManager
     }
 
     /**
+     * True when $postId/$post is a real, non-autosave, non-revision post that the current user
+     * can edit -- the one case where savePanels() is allowed to write anything (PANEL-001).
+     * Extracted out of savePanels() so the guard reads on its own and can be unit-tested
+     * directly, without going through the whole save flow.
+     */
+    protected function canSavePost(?\WP_Post $post, int $postId): bool
+    {
+        return $post instanceof \WP_Post
+            && !(defined('DOING_AUTOSAVE') && DOING_AUTOSAVE)
+            && !wp_is_post_autosave($postId)
+            && !wp_is_post_revision($postId)
+            && current_user_can('edit_post', $postId);
+    }
+
+    /**
      * Hook on save_post. Accepts the id/post WordPress passes when the caller declares them
      * (add_action('save_post', [$panelManager, 'savePanels'], 10, 2)), but also works when
      * called with no argument at all, like wonderwp-plugin-core's
@@ -291,10 +306,7 @@ class PanelManager
             $postId = (int) ($data['post_ID'] ?? Request::getInstance()->query->get('post_ID', 0));
         }
         $post = $post instanceof \WP_Post ? $post : get_post($postId);
-        if (!$post instanceof \WP_Post
-            || (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE)
-            || wp_is_post_autosave($postId) || wp_is_post_revision($postId)
-            || !current_user_can('edit_post', $postId)) {
+        if (!$this->canSavePost($post, $postId)) {
             // Closes PANEL-001 either way: even when $postId still comes from the request
             // (legacy path), this check now runs on it. A Contributor-supplied id for someone
             // else's content is rejected here, whatever its source.
