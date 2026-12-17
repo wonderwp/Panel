@@ -3,11 +3,57 @@
 namespace WonderWp\Component\Panel\Cli;
 
 /**
- * One-time, deterministic migration from the 1.x panel meta layout (the whole panel
- * serialized under its own id, plus "<panelId><fieldName>" for each field) to the current
- * layout (one meta per field, under the field's own name) -- see panel.doc-notes.md, D3.
+ * Migrates the 1.x panel meta layout (the whole panel serialized under its own id, plus
+ * "<panelId><fieldName>" for each field) to the current layout (one meta per field, under the
+ * field's own name) -- see panel.doc-notes.md, D3.
  *
  * Registered as `wp panel migrate-legacy-meta` when WP-CLI is loaded (init.php).
+ *
+ * WHEN TO RUN IT -- and when not to:
+ * This command is **optional, pure cleanup**. PanelManager::displayPanel() already reads the
+ * legacy meta as a fallback when the current per-field meta is missing, so a site that never
+ * runs this command keeps working correctly: old posts keep showing and re-saving their
+ * values, nothing is broken by leaving it unrun. Run it only when you actually want to stop
+ * carrying both the legacy and the current meta for a panel -- for instance before relying on
+ * a direct `get_post_meta($id, 'isbn')` read that bypasses the panel's own fallback, or to
+ * shrink a wp_postmeta table that has accumulated a lot of 1.x rows. Run it once per panel, as
+ * a deliberate, scheduled step (during a maintenance window, not while editors are actively
+ * saving that post type -- see the race condition below), never automatically on every deploy.
+ *
+ * WHAT IT ACTUALLY DOES, concretely (see migratePost()):
+ * - it finds every post of any (non-revision, non-attachment) type and status that still has a
+ *   meta row literally named after the panel id, whatever that post type is today;
+ * - for each field you list in --fields, it copies the value of the legacy "<panelId><field>"
+ *   meta into the field's own key, but only if that key has no value of its own yet
+ *   (metadata_exists() -- a value already saved by the current code, or by an earlier run of
+ *   this same command, is never overwritten);
+ * - **it then deletes the panel's whole-panel meta (the "<panelId>" row) unconditionally**, for
+ *   every matched post, whether or not --fields covered every field that row actually holds.
+ *   A field's value that lives only inside that serialized row, and that you forgot to list in
+ *   --fields, is discarded right there -- not skipped, not kept for a later run. **Always pass
+ *   every field of the panel**, not only the ones you believe still need migrating.
+ * - it also deletes each listed field's own "<panelId><field>" row, migrated or not.
+ *
+ * IS IT REVERSIBLE? No. The deleted rows are not backed up anywhere by this command; the only
+ * way back is a database restore. Always run with --dry-run first (it writes and deletes
+ * nothing, only counts and reports what a real run would do) and check the count is what you
+ * expect before dropping --dry-run.
+ *
+ * IS IT IDEMPOTENT? Running it again with the exact same arguments right after a successful
+ * real run is a no-op: the whole-panel meta row it searches for (meta_key = $panelId) no longer
+ * exists for any post it already processed, so the second run finds nothing and changes
+ * nothing. It is NOT safe to treat as "catch-up later" for fields you left out the first time:
+ * once the whole-panel row is deleted, their legacy value is already gone (see above), whatever
+ * --fields you pass on a later run.
+ *
+ * WHAT IF IT RUNS AT THE WRONG TIME? Running it while editors are actively saving posts of the
+ * affected type is the one case to avoid: between this command's metadata_exists() check and
+ * its update_post_meta() call for a field, a concurrent save through the real edit screen could
+ * write that field's current value, which this command's unconditional deletion of the
+ * whole-panel row (and of each listed field's legacy row) would still carry out right after --
+ * losing nothing of the concurrent save itself (it already wrote the current key), but
+ * discarding legacy data from under a save that was relying on it as a fallback mid-request.
+ * Run it during a maintenance window for the affected post type, not during business hours.
  */
 class MigrateLegacyPanelMetaCommand
 {
